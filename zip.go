@@ -138,6 +138,14 @@ func organizeZips(source, dest string, opts options, stdout, stderr io.Writer) e
 		}
 	}
 
+	plannedFiles := 0
+	for _, filename := range zips {
+		plannedFiles += len(plans[filename])
+	}
+	if !opts.dryRun && plannedFiles > 0 {
+		fmt.Fprintln(stdout, "Starting transfer from ZIP archives...")
+	}
+
 	stats := newStats()
 	seen := make(map[string]fileSignature)
 	total := 0

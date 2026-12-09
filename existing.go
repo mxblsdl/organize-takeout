@@ -112,6 +112,14 @@ func organizeExisting(source, dest string, opts options, stdout, stderr io.Write
 		}
 	}
 
+	if !opts.dryRun && len(plans) > 0 {
+		action := "move"
+		if opts.copyFiles {
+			action = "copy"
+		}
+		fmt.Fprintf(stdout, "Starting to %s files...\n", action)
+	}
+
 	for i, plan := range plans {
 		result, err := placeExistingFile(plan.filename, plan.folder, opts, byName)
 		if err != nil {

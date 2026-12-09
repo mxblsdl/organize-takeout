@@ -62,6 +62,9 @@ func TestOrganizeZipsAcceptsZipFile(t *testing.T) {
 	if err := organizeZips(source, dest, options{structure: "year-month", utc: true}, &stdout, &stderr); err != nil {
 		t.Fatal(err)
 	}
+	if !strings.Contains(stdout.String(), "Starting transfer from ZIP archives...") {
+		t.Fatalf("missing transfer-start message: %s", stdout.String())
+	}
 	if _, err := os.Stat(filepath.Join(dest, "2020", "06", "photo_20200615.jpg")); err != nil {
 		t.Fatalf("zip output not found: %v", err)
 	}
@@ -158,6 +161,9 @@ func TestOrganizeExistingMovesAndCopies(t *testing.T) {
 		if err := organizeExisting(source, dest, options{structure: "year-month", utc: true}, &stdout, &stderr); err != nil {
 			t.Fatal(err)
 		}
+		if !strings.Contains(stdout.String(), "Starting to move files...") {
+			t.Fatalf("missing move-start message: %s", stdout.String())
+		}
 		if _, err := os.Stat(sourceFile); !os.IsNotExist(err) {
 			t.Fatal("source file should be moved")
 		}
@@ -180,6 +186,9 @@ func TestOrganizeExistingMovesAndCopies(t *testing.T) {
 		var stdout, stderr bytes.Buffer
 		if err := organizeExisting(source, dest, options{structure: "year-month", copyFiles: true}, &stdout, &stderr); err != nil {
 			t.Fatal(err)
+		}
+		if !strings.Contains(stdout.String(), "Starting to copy files...") {
+			t.Fatalf("missing copy-start message: %s", stdout.String())
 		}
 		if _, err := os.Stat(sourceFile); err != nil {
 			t.Fatal("copy must preserve source file")
@@ -350,31 +359,6 @@ func TestRunImportCopiesFilesIntoYearMonthFolders(t *testing.T) {
 	}
 }
 
-func TestFindGVFSMounts(t *testing.T) {
-	runtimeDir := t.TempDir()
-	gvfsDir := filepath.Join(runtimeDir, "gvfs")
-	for _, name := range []string{"smb-share:server=nas,share=photos", "smb-share:server=nas,share=backup"} {
-		if err := os.MkdirAll(filepath.Join(gvfsDir, name), 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := os.WriteFile(filepath.Join(gvfsDir, "not-a-mount"), []byte("ignored"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	mounts, err := findGVFSMounts(runtimeDir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []string{
-		filepath.Join(gvfsDir, "smb-share:server=nas,share=backup"),
-		filepath.Join(gvfsDir, "smb-share:server=nas,share=photos"),
-	}
-	if strings.Join(mounts, "\n") != strings.Join(want, "\n") {
-		t.Fatalf("findGVFSMounts() = %v, want %v", mounts, want)
-	}
-}
-
 func TestRunMountsPrintsGVFSPaths(t *testing.T) {
 	runtimeDir := t.TempDir()
 	mountPath := filepath.Join(runtimeDir, "gvfs", "smb-share:server=nas,share=photos")
@@ -384,11 +368,23 @@ func TestRunMountsPrintsGVFSPaths(t *testing.T) {
 
 	t.Setenv("XDG_RUNTIME_DIR", runtimeDir)
 	var stdout, stderr bytes.Buffer
-	if code := run([]string{"mounts"}, strings.NewReader(""), &stdout, &stderr); code != 0 {
-		t.Fatalf("run(mounts) exit code = %d; stderr: %s", code, stderr.String())
+	if code := run([]string{"find", "mounts"}, strings.NewReader(""), &stdout, &stderr); code != 0 {
+		t.Fatalf("run(find mounts) exit code = %d; stderr: %s", code, stderr.String())
 	}
-	if strings.TrimSpace(stdout.String()) != mountPath {
-		t.Fatalf("run(mounts) output = %q, want %q", stdout.String(), mountPath)
+	if !strings.Contains(stdout.String(), mountPath) {
+		t.Fatalf("run(find mounts) output does not include %q: %s", mountPath, stdout.String())
+	}
+}
+
+func TestRunFindHelpListsSubcommands(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"find"}, strings.NewReader(""), &stdout, &stderr); code != 0 {
+		t.Fatalf("run(find) exit code = %d; stderr: %s", code, stderr.String())
+	}
+	for _, subcommand := range []string{"mounts", "removable"} {
+		if !strings.Contains(stdout.String(), subcommand) {
+			t.Fatalf("find help missing %q: %s", subcommand, stdout.String())
+		}
 	}
 }
 
@@ -471,6 +467,25 @@ func TestRunImportSkipsConfirmationWhenTargetFolderExists(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(target, filepath.Base(sourceFile))); err != nil {
 		t.Fatalf("imported file not found: %v", err)
+	}
+}
+
+func TestMissingFoldersIncludesMissingPhotosRoot(t *testing.T) {
+	root := t.TempDir()
+	photos := filepath.Join(root, "Photos")
+	target := filepath.Join(photos, "2020", "06")
+
+	missing, err := missingFolders([]string{target})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		photos,
+		filepath.Join(photos, "2020"),
+		target,
+	}
+	if strings.Join(missing, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("missingFolders() = %v, want %v", missing, want)
 	}
 }
 

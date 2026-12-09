@@ -6,30 +6,38 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 )
 
 func missingFolders(folders []string) ([]string, error) {
 	unique := make(map[string]struct{}, len(folders))
-	var missing []string
 	for _, folder := range folders {
-		if _, ok := unique[folder]; ok {
-			continue
-		}
-		unique[folder] = struct{}{}
+		for current := filepath.Clean(folder); ; {
+			info, err := os.Stat(current)
+			if err == nil {
+				if !info.IsDir() {
+					return nil, fmt.Errorf("destination path %q is not a directory", current)
+				}
+				break
+			}
+			if !errors.Is(err, os.ErrNotExist) {
+				return nil, fmt.Errorf("inspect destination folder %q: %w", current, err)
+			}
+			unique[current] = struct{}{}
 
-		info, err := os.Stat(folder)
-		if errors.Is(err, os.ErrNotExist) {
-			missing = append(missing, folder)
-			continue
+			parent := filepath.Dir(current)
+			if parent == current {
+				break
+			}
+			current = parent
 		}
-		if err != nil {
-			return nil, fmt.Errorf("inspect destination folder %q: %w", folder, err)
-		}
-		if !info.IsDir() {
-			return nil, fmt.Errorf("destination path %q is not a directory", folder)
-		}
+	}
+
+	missing := make([]string, 0, len(unique))
+	for folder := range unique {
+		missing = append(missing, folder)
 	}
 	sort.Strings(missing)
 	return missing, nil

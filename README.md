@@ -4,6 +4,7 @@ A dependency-free Go CLI for organizing Google Photos Takeout media by date.
 It reads Takeout JSON sidecars first, then EXIF dates, then dates in filenames.
 The `zip` command streams media directly from archive files without extracting
 them, and `existing` organizes files that have already been extracted.
+The tool currently supports Linux.
 
 ## Install
 
@@ -16,13 +17,8 @@ go install github.com/mxblsdl/organize-takeout@latest
 Ensure Go's binary directory is in your `PATH`:
 
 ```sh
-# Linux and macOS
+# Linux
 export PATH="$(go env GOPATH)/bin:$PATH"
-```
-
-```powershell
-# Windows PowerShell
-$env:PATH = "$(go env GOPATH)\bin;$env:PATH"
 ```
 
 Build the executable from a checkout:
@@ -31,16 +27,10 @@ Build the executable from a checkout:
 go build -o organize-photos .
 ```
 
-On Windows, use an `.exe` suffix:
-
-```sh
-go build -o organize-photos.exe .
-```
-
 Place the resulting binary in a directory on your `PATH` to run it from
 anywhere. The program uses only the Go standard library.
 
-For example, on Linux or macOS:
+For example, on Linux:
 
 ```sh
 go build -o "$HOME/.local/bin/organize-photos" .
@@ -71,15 +61,26 @@ organize-photos import /media/$USER/SDCARD/DCIM ~/Photos-Backup
 organize-photos import --dry-run /media/$USER/SDCARD/DCIM ~/Photos-Backup
 ```
 
-List mounted GVFS network-share paths (for example, shares shown in a desktop file manager):
+Find mounted GVFS and Samba/CIFS network-share paths:
 
 ```sh
-organize-photos mounts
+organize-photos find mounts
 ```
 
-Use the printed path as the destination for `import` or `existing`, appending a
-folder name if desired. The command checks `$XDG_RUNTIME_DIR/gvfs`, or
-`/run/user/<user-id>/gvfs` when `XDG_RUNTIME_DIR` is unset.
+The command lists GVFS paths under `$XDG_RUNTIME_DIR/gvfs` (or
+`/run/user/<user-id>/gvfs` when `XDG_RUNTIME_DIR` is unset) and CIFS/Samba
+mountpoints found in `/proc/self/mountinfo`. A CIFS share mounted at
+`/mnt/photos`, for example, is listed as `/mnt/photos`. Use a printed path as
+the source or destination for `import` or `existing`.
+
+Find mounted removable media paths:
+
+```sh
+organize-photos find removable
+```
+
+The command lists mount paths backed by Linux block devices marked removable
+in sysfs. Use a printed path as the source for `import`.
 
 The `existing` and `import` commands support:
 
